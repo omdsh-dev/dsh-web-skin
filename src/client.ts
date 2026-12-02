@@ -1,14 +1,16 @@
-// dsh-web-skin client bundle —— 六合一皮肤包（极简灰/粗野主义/莫兰迪/像素/Solarized/Dracula）。
-// ⚠️ 本文件（lib/client.js）由 tsc + tools/build.mjs 生成，请勿手改；源码在 src/client.ts，
-// 改色去 palettes/*.mjs，然后 npm run build。
+// dsh-web-skin client bundle —— 六合一皮肤包 + 原生选项 + 皮肤中心让位。
+// ⚠️ 本文件（lib/client.js）由 tsc + tools/build.mjs 生成，请勿手改；源码在
+// src/client.ts，改色去 palettes/*.mjs，然后 npm run build。
 //
 // 机制：
 //   · 调色板经 ctx.theme.overrideTokens(PLUGIN_ID, tokens) 叠加到官方主题上，
 //     换肤 = 同一 source 再覆盖一次（主题服务保证旧层被替换），停用插件即还原；
-//   · 皮肤选择持久化在 localStorage（dsh-web-skin:skin），首帧引导色由 Host 侧
-//     lib/index.js 注入的启动脚本读取同一 key 决定；
-//   · 设置行挂在官方 settings.general.item 槽位（设置 → 通用），
-//     React / defineStore 由客户端 ModuleLoader 共享注入，本包运行时零依赖。
+//   · 「原生」（"native"）是默认选项：不写任何 token、不注入样式层，只持久化；
+//   · 皮肤中心（@linxin666/dsh-client-ui-skin-center）激活时（html 上有
+//     data-dsh-skin 或 data-dsh-custom-theme），本插件主动让位：释放调色板、
+//     移除样式层、摘掉首帧标记；两个属性都消失后按当前选择恢复；
+//   · 皮肤选择持久化在 localStorage（dsh-web-skin:skin），首帧引导由 Host 侧
+//     lib/index.js 注入的启动脚本读取同一 key，仅对真实皮肤生效。
 
 /** ModuleLoader 的 CommonJS 风格 require：本包只用 react 与 dsh-client-store。 */
 type ModuleRequire = {
@@ -89,9 +91,15 @@ window.__ModuleLoader__.load({ id: "dsh-web-skin", factory: (require) => {
 
 	const PLUGIN_ID = "dsh-web-skin";
 	const STORAGE_KEY = "dsh-web-skin:skin";
-	const DEFAULT_SKIN = "minimal";
+	const NATIVE = "native";
 	const NS = "dsh-web-skin";
 	const inject = ["slots", "locale", "theme"];
+
+	/** 皮肤中心激活时写在 html 上的标记属性；任一存在即让位。 */
+	const SKIN_CENTER_ATTRS = ["data-dsh-skin", "data-dsh-custom-theme"];
+
+	/** 首帧标记属性：只有真实皮肤激活时才写在 html 上（见 Host 的 BOOT_CSS）。 */
+	const BOOT_ATTR = "data-dsh-web-skin";
 
 	/** 样式层总开关。false = 只剩纯调色板（选区/过渡/光标色不装）。 */
 	const ENABLE_CSS_LAYER = true;
@@ -100,12 +108,23 @@ window.__ModuleLoader__.load({ id: "dsh-web-skin", factory: (require) => {
 	const SKINS = "@dsh-web-skin/inject:SKINS" as unknown as Record<string, ClientSkin>;
 	const DICT = "@dsh-web-skin/inject:DICT" as unknown as SkinDict;
 
+	/** 皮肤中心当前是否处于激活状态（由它写在 html 上的属性判定）。 */
+	function isSkinCenterActive() {
+		if (typeof document === "undefined") return false;
+		const root = document.documentElement;
+		if (!root) return false;
+		for (let i = 0; i < SKIN_CENTER_ATTRS.length; i++) {
+			if (root.hasAttribute(SKIN_CENTER_ATTRS[i])) return true;
+		}
+		return false;
+	}
+
 	function readSkin() {
 		try {
 			const v = localStorage.getItem(STORAGE_KEY) as string;
-			return SKINS[v] ? v : DEFAULT_SKIN;
+			return v === NATIVE || SKINS[v] ? v : NATIVE;
 		} catch (e) {
-			return DEFAULT_SKIN;
+			return NATIVE;
 		}
 	}
 	function persistSkin(id: string) {
@@ -131,18 +150,32 @@ window.__ModuleLoader__.load({ id: "dsh-web-skin", factory: (require) => {
 
 	/**
 	 * 设置页换肤行（设置 → 通用 → 界面皮肤）。
-	 * 六个色块按钮，点击即换：localStorage 持久化 + store 驱动重渲染 +
-	 * overrideTokens 同 source 覆盖换层，无需刷新。
+	 * 第一枚是「原生」按钮，其后是六套色块；点击即换：localStorage 持久化 +
+	 * store 驱动重渲染 + overrideTokens 同 source 覆盖换层，无需刷新。
+	 * 皮肤中心激活时只持久化、不应用，并显示一行让位说明。
 	 */
 	function SkinRow(props: SkinRowProps) {
 		const current = props.useStore((s) => s.current);
 		const t = props.t;
 		const h = React.createElement;
+		const centerPair = React.useState(isSkinCenterActive());
+		const centerActive = centerPair[0];
+		const setCenterActive = centerPair[1];
+		React.useEffect(() => {
+			if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
+			const root = document.documentElement;
+			if (!root) return;
+			const observer = new MutationObserver(() => setCenterActive(isSkinCenterActive()));
+			observer.observe(root, { attributes: true, attributeFilter: SKIN_CENTER_ATTRS });
+			return () => observer.disconnect();
+		}, []);
+		const options = [NATIVE].concat(SKIN_ORDER);
 		return h("div", { style: { display: "flex", flexDirection: "column", gap: "10px" } },
 			h("div", { style: { fontSize: "14px", fontWeight: 500, color: "var(--dsw-alias-label-primary)" } }, t("skin.title")),
 			h("div", { style: { display: "flex", flexWrap: "wrap", gap: "8px" } },
-				SKIN_ORDER.map((id) => {
+				options.map((id) => {
 					const skin = SKINS[id];
+					const isNative = id === NATIVE;
 					const active = current === id;
 					return h("button", {
 						key: id,
@@ -161,14 +194,17 @@ window.__ModuleLoader__.load({ id: "dsh-web-skin", factory: (require) => {
 						h("span", {
 							style: {
 								width: "18px", height: "18px", borderRadius: "50%", flex: "none",
-								background: "linear-gradient(135deg, " + skin.swatch[0] + " 50%, " + skin.swatch[1] + " 50%)",
-								border: "1px solid var(--dsw-alias-border-l2)",
+								background: isNative ? "transparent" : "linear-gradient(135deg, " + skin.swatch[0] + " 50%, " + skin.swatch[1] + " 50%)",
+								border: isNative ? "1px dashed var(--dsw-alias-border-l2)" : "1px solid var(--dsw-alias-border-l2)",
 							},
 						}),
 						t("skin." + id),
 					);
 				}),
 			),
+			centerActive
+				? h("div", { style: { fontSize: "12px", color: "var(--dsw-alias-label-tertiary)" } }, t("skin.centerActive"))
+				: null,
 		);
 	}
 
@@ -177,29 +213,79 @@ window.__ModuleLoader__.load({ id: "dsh-web-skin", factory: (require) => {
 
 		let disposePalette: (() => void) | null = null;
 		let styleTag: HTMLStyleElement | null = null;
+		let current = readSkin();
 
-		function applyPalette(id: string) {
-			const skin = SKINS[id] || SKINS[DEFAULT_SKIN];
+		/** 释放调色板层与样式层（原生 / 让位 / 卸载时调用）。 */
+		function releasePalette() {
 			if (disposePalette) { try { disposePalette(); } catch (e) {} disposePalette = null; }
-			disposePalette = ctx.theme.overrideTokens(PLUGIN_ID, skin.tokens);
-			if (ENABLE_CSS_LAYER && typeof document !== "undefined") {
-				if (!styleTag) {
-					styleTag = document.createElement("style");
-					styleTag.dataset.plugin = PLUGIN_ID;
-					styleTag.dataset.pluginCss = PLUGIN_ID + "/skin.css";
-					document.head.appendChild(styleTag);
-				}
-				styleTag.textContent = buildCss(skin);
+			if (styleTag) { styleTag.remove(); styleTag = null; }
+		}
+
+		/**
+		 * 同步首帧标记：只有「真实皮肤 + 皮肤中心未激活」才写 html[data-dsh-web-skin]
+		 * 与两个引导变量；原生 / 让位 / 未知 id 一律摘掉，避免 BOOT_CSS 的兜底色
+		 * 污染官方主题。
+		 */
+		function syncBootMarker(id: string) {
+			if (typeof document === "undefined") return;
+			const root = document.documentElement;
+			if (!root) return;
+			const skin = SKINS[id];
+			if (!skin || isSkinCenterActive()) {
+				root.removeAttribute(BOOT_ATTR);
+				root.style.removeProperty("--dsws-boot-l");
+				root.style.removeProperty("--dsws-boot-d");
+				return;
+			}
+			const base = skin.tokens["--dsw-alias-bg-base"];
+			root.setAttribute(BOOT_ATTR, id);
+			if (base) {
+				root.style.setProperty("--dsws-boot-l", base.light);
+				root.style.setProperty("--dsws-boot-d", base.dark);
 			}
 		}
 
+		function applyPalette(id: string) {
+			const skin = SKINS[id];
+			releasePalette();
+			if (!skin) return;
+			disposePalette = ctx.theme.overrideTokens(PLUGIN_ID, skin.tokens);
+			if (ENABLE_CSS_LAYER && typeof document !== "undefined") {
+				styleTag = document.createElement("style");
+				styleTag.dataset.plugin = PLUGIN_ID;
+				styleTag.dataset.pluginCss = PLUGIN_ID + "/skin.css";
+				styleTag.textContent = buildCss(skin);
+				document.head.appendChild(styleTag);
+			}
+		}
+
+		/** 按当前选择 + 皮肤中心状态收敛到唯一正确的表现。 */
+		function syncPalette() {
+			syncBootMarker(current);
+			if (current === NATIVE || isSkinCenterActive()) {
+				releasePalette();
+				return;
+			}
+			applyPalette(current);
+		}
+
 		ctx.effect(() => {
-			applyPalette(readSkin());
+			syncPalette();
 			return () => {
-				if (disposePalette) { try { disposePalette(); } catch (e) {} }
-				if (styleTag) { styleTag.remove(); styleTag = null; }
+				releasePalette();
+				syncBootMarker(NATIVE);
 			};
 		}, "dsh-web-skin: palette");
+
+		// 皮肤中心让位：监听 html 上的 data-dsh-skin / data-dsh-custom-theme。
+		ctx.effect(() => {
+			if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
+			const root = document.documentElement;
+			if (!root) return;
+			const observer = new MutationObserver(() => syncPalette());
+			observer.observe(root, { attributes: true, attributeFilter: SKIN_CENTER_ATTRS });
+			return () => observer.disconnect();
+		}, "dsh-web-skin: skin-center yield");
 
 		// 设置行属于锦上添花：槽位 API 变动也不影响换肤本体。
 		try {
@@ -211,10 +297,11 @@ window.__ModuleLoader__.load({ id: "dsh-web-skin", factory: (require) => {
 				actions.select(readSkin());
 				return {
 					selectSkin: (id: string) => {
-						if (!SKINS[id]) return;
+						if (id !== NATIVE && !SKINS[id]) return;
 						persistSkin(id);
+						current = id;
 						actions.select(id);
-						applyPalette(id);
+						syncPalette();
 					},
 				};
 			};

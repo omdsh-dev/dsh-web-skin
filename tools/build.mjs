@@ -28,11 +28,12 @@ for (const id of SKIN_ORDER) {
 	if (!skins[id]) throw new Error(`缺少调色板：palettes/${id}.mjs`)
 }
 
-const DEFAULT_SKIN = 'minimal'
+// 默认选项是「原生」：不写 token、不参与首帧表；native 不是真实皮肤。
+const DEFAULT_SKIN = 'native'
+if (SKIN_ORDER.includes(DEFAULT_SKIN)) throw new Error(`"${DEFAULT_SKIN}" 不是真实皮肤，不能出现在 SKIN_ORDER 里`)
 const bootTable = Object.fromEntries(
 	SKIN_ORDER.map((id) => [id, [skins[id].tokens['--dsw-alias-bg-base'].light, skins[id].tokens['--dsw-alias-bg-base'].dark]]),
 )
-const FALLBACK = bootTable[DEFAULT_SKIN]
 
 // 客户端需要的皮肤数据（brandTextDark 仅自检用，不进客户端）
 const clientSkins = Object.fromEntries(
@@ -44,18 +45,30 @@ const clientSkins = Object.fromEntries(
 	}]),
 )
 const dict = {
-	zh: Object.fromEntries([['skin.title', '界面皮肤'], ...SKIN_ORDER.map((id) => [`skin.${id}`, skins[id].name.zh])]),
-	en: Object.fromEntries([['skin.title', 'Interface skin'], ...SKIN_ORDER.map((id) => [`skin.${id}`, skins[id].name.en])]),
+	zh: {
+		'skin.title': '界面皮肤',
+		...Object.fromEntries(SKIN_ORDER.map((id) => [`skin.${id}`, skins[id].name.zh])),
+		'skin.native': '原生',
+		'skin.centerActive': '皮肤中心已启用，本插件暂时让位；所选皮肤已保存。',
+	},
+	en: {
+		'skin.title': 'Interface skin',
+		...Object.fromEntries(SKIN_ORDER.map((id) => [`skin.${id}`, skins[id].name.en])),
+		'skin.native': 'Native',
+		'skin.centerActive': 'Skin Center is active — this pack is yielding. Your choice is saved.',
+	},
 }
 
-const L = FALLBACK[0], D = FALLBACK[1]
+// 首帧规则全部以 html[data-dsh-web-skin] 为前提：原生 / 让位时标记不存在，
+// 规则整体不生效，因此不会用 minimal 的兜底色污染官方主题。
+const BOOT_PREFIX = 'html[data-dsh-web-skin]'
 const bootCss = [
-	`body{background-color:var(--dsws-boot-l,${L});--dsh-boot-bg:var(--dsws-boot-l,${L})}`,
-	`@media (prefers-color-scheme:dark){body:not([data-ds-dark-theme]){background-color:var(--dsws-boot-d,${D});--dsh-boot-bg:var(--dsws-boot-d,${D})}}`,
-	`html[data-ds-theme-source="light"] body,html[data-ds-theme-source="system"] body{background-color:var(--dsws-boot-l,${L});--dsh-boot-bg:var(--dsws-boot-l,${L})}`,
-	`html[data-ds-theme-source="dark"] body{background-color:var(--dsws-boot-d,${D});--dsh-boot-bg:var(--dsws-boot-d,${D})}`,
-	`@media (prefers-color-scheme:dark){html[data-ds-theme-source="system"] body{background-color:var(--dsws-boot-d,${D});--dsh-boot-bg:var(--dsws-boot-d,${D})}}`,
-	`body[data-ds-dark-theme]{background-color:var(--dsws-boot-d,${D});--dsh-boot-bg:var(--dsws-boot-d,${D})}`,
+	`${BOOT_PREFIX} body{background-color:var(--dsws-boot-l);--dsh-boot-bg:var(--dsws-boot-l)}`,
+	`@media (prefers-color-scheme:dark){${BOOT_PREFIX} body:not([data-ds-dark-theme]){background-color:var(--dsws-boot-d);--dsh-boot-bg:var(--dsws-boot-d)}}`,
+	`${BOOT_PREFIX}[data-ds-theme-source="light"] body,${BOOT_PREFIX}[data-ds-theme-source="system"] body{background-color:var(--dsws-boot-l);--dsh-boot-bg:var(--dsws-boot-l)}`,
+	`${BOOT_PREFIX}[data-ds-theme-source="dark"] body{background-color:var(--dsws-boot-d);--dsh-boot-bg:var(--dsws-boot-d)}`,
+	`@media (prefers-color-scheme:dark){${BOOT_PREFIX}[data-ds-theme-source="system"] body{background-color:var(--dsws-boot-d);--dsh-boot-bg:var(--dsws-boot-d)}}`,
+	`${BOOT_PREFIX} body[data-ds-dark-theme]{background-color:var(--dsws-boot-d);--dsh-boot-bg:var(--dsws-boot-d)}`,
 ].join('')
 
 // ── 注入：把调色板数据原位替换进 tsc 产物的占位符 ────────────────────────────

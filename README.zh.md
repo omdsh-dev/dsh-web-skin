@@ -3,8 +3,9 @@
 > [English](README.md) | **中文**
 
 六合一皮肤包：**极简灰 / 粗野主义 / 莫兰迪 / 像素 / Solarized / Dracula**，
-装一个插件，在 设置 → 通用 → **界面皮肤** 里点一下就换，无需刷新、无需重启。
-浅色 / 深色 / 跟随系统三档自动切换，选择经 localStorage 持久化。
+外加「原生」选项，一键把界面交还官方主题。装一个插件，在 设置 → 通用 → **界面皮肤**
+里点一下就换，无需刷新、无需重启。浅色 / 深色 / 跟随系统三档自动切换，选择经
+localStorage 持久化；默认就是「原生」，未选过皮肤时不会改动官方主题。
 
 ## 使用
 
@@ -24,7 +25,11 @@ dsh plugin --profile web add /path/to/dsh-web-skin
 
 装完重启一次 DSH（或等 live reload 重组），刷新页面后：
 
-- **换肤**：设置 → 通用 → 界面皮肤，六个色块按钮点哪个换哪个；
+- **换肤**：设置 → 通用 → 界面皮肤，共七个按钮：最前面是「原生」，其后六个色块点哪个换哪个；
+- **回官方主题**：点「原生」——释放调色板层、移除注入的样式层，不写任何 token；
+- **与皮肤中心共存**：装了社区皮肤中心（`@linxin666/dsh-client-ui-skin-center`）且它处于激活
+  状态（`html[data-dsh-skin]` / `html[data-dsh-custom-theme]`）时，本插件主动让位：只保存选择、
+  不应用皮肤，并显示一行说明；皮肤中心关闭后自动恢复所选皮肤；
 - **明暗**：设置 → 外观 → 浅色/深色/跟随系统，每套皮肤都带双档。
 
 ## 架构（单包多皮肤）
@@ -68,11 +73,16 @@ link 安装时改的就是源文件：build 完刷新页面即可看到变化。
 ### 换肤机制
 
 - 调色板经 `ctx.theme.overrideTokens()` 叠加，**换肤 = 同一 source 再覆盖一次**
-  （主题服务保证旧层被替换），停用插件即刻回到官方配色；
+  （主题服务保证旧层被替换），停用插件即刻回到官方配色；「原生」则是直接释放该层；
+- 用 `MutationObserver` 监听 `html[data-dsh-skin]` / `html[data-dsh-custom-theme]`：
+  任一存在就释放调色板、移除样式层、摘掉 `data-dsh-web-skin` 首帧标记；两者都消失后
+  按保存的选择恢复（原生则保持释放）；
 - 换肤行挂在官方 `settings.general.item` 槽位，React / defineStore 由客户端
   ModuleLoader 共享注入，本包运行时零依赖；
 - 皮肤选择存 `localStorage["dsh-web-skin:skin"]`；首帧引导脚本（Host 注入、
-  解析阻塞）读同一 key，启动不闪异色。
+  解析阻塞）读同一 key，启动不闪异色。脚本只对真实皮肤生效：`native` 或未知 id
+  时摘掉 `data-dsh-web-skin`、不写任何变量；所有首帧 CSS 规则都以
+  `html[data-dsh-web-skin]` 为前提，原生时不会用 minimal 兜底色污染官方主题。
 
 ## 卸载
 
@@ -86,11 +96,13 @@ dsh plugin --profile web remove dsh-web-skin
 
 | 插件版本 | DSH 版本（实测） |
 | --- | --- |
-| v0.2.0（六合一） | dsh v0.2.1-rc.5 |
+| v0.2.0（六合一，含原生选项与皮肤中心让位） | dsh v0.2.2-rc.5 |
 | v0.1.0（单皮肤极简灰） | dsh v0.2.1-rc.5 |
 
 换肤行依赖官方 `settings.general.item` 槽位与共享 React 注入；若上游槽位
 变动，皮肤本体仍然生效，只是设置行消失（console 有告警）。
+
+原生选项与皮肤中心让位已在 dsh v0.2.2-rc.5 上验证。
 
 ## 致谢
 

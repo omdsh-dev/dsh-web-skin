@@ -240,10 +240,6 @@ export default {
 		"light": "#E2D6B2",
 		"dark": "#1E4D16"
 	},
-	"--dsw-specific-sidebar-nav-item-hover": {
-		"light": "#EAE1C9",
-		"dark": "#173D12"
-	},
 	"--dsw-specific-sidebar-nav-item-active-accent": {
 		"light": "#DBCDA6",
 		"dark": "#2F6B1E"

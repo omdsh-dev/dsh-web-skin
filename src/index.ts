@@ -3,11 +3,14 @@
  * ⚠️ 本文件（lib/index.js）由 tsc + tools/build.mjs 生成，请勿手改；
  * 源码在 src/index.ts，改色去 palettes/*.mjs，然后 npm run build。
  *
- * 皮肤本体在客户端（lib/client.js）。Host 侧负责"首帧不闪"：
- *   ① script 行（head、解析阻塞）：读 localStorage 里的皮肤选择，把该皮肤的
- *      画布色写到 documentElement 的两个 CSS 变量上；
- *   ② style 行：与官方 ui-theme 引导样式同结构的六条规则，颜色引用这两个变量
- *      （回退值 = 默认皮肤 minimal）。本行排在 ui-theme 之后，同特异性后写者胜。
+ * 皮肤本体在客户端（lib/client.js）。Host 侧负责"首帧不闪"，且只在真实皮肤
+ * 激活时生效：
+ *   ① script 行（head、解析阻塞）：读 localStorage 里的皮肤选择；只有在皮肤表里
+ *      存在（真实皮肤、非 native）且皮肤中心未激活时，才给 html 加
+ *      data-dsh-web-skin 并写画布色变量；否则摘掉标记、不写任何变量；
+ *   ② style 行：与官方 ui-theme 引导样式同结构的规则，全部以
+ *      html[data-dsh-web-skin] 为前缀，颜色引用上面的变量。原生 / 让位时
+ *      标记不存在，本行整体不生效，不会用 minimal 兜底色污染官方主题。
  */
 export const name = 'dsh-web-skin'
 
@@ -26,8 +29,7 @@ interface SkinHostContext {
 
 const BOOT_SKINS = "@dsh-web-skin/inject:BOOT_SKINS" as unknown as BootTable
 const STORAGE_KEY = "dsh-web-skin:skin"
-const DEFAULT_SKIN = "minimal"
-const BOOT_SCRIPT = "(function(){try{var table=" + JSON.stringify(BOOT_SKINS) + ";var id=localStorage.getItem(" + JSON.stringify(STORAGE_KEY) + ")||" + JSON.stringify(DEFAULT_SKIN) + ";var bg=table[id]||table[" + JSON.stringify(DEFAULT_SKIN) + "];var r=document.documentElement.style;r.setProperty('--dsws-boot-l',bg[0]);r.setProperty('--dsws-boot-d',bg[1]);}catch(e){}})();"
+const BOOT_SCRIPT = "(function(){try{var table=" + JSON.stringify(BOOT_SKINS) + ";var root=document.documentElement;var id=localStorage.getItem(" + JSON.stringify(STORAGE_KEY) + ");var bg=id&&Object.prototype.hasOwnProperty.call(table,id)?table[id]:null;if(!bg||root.hasAttribute('data-dsh-skin')||root.hasAttribute('data-dsh-custom-theme')){root.removeAttribute('data-dsh-web-skin');return;}root.setAttribute('data-dsh-web-skin',id);root.style.setProperty('--dsws-boot-l',bg[0]);root.style.setProperty('--dsws-boot-d',bg[1]);}catch(e){}})();"
 const BOOT_CSS = "@dsh-web-skin/inject:BOOT_CSS"
 
 export function apply(ctx: SkinHostContext) {
