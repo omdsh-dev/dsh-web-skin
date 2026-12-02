@@ -19,7 +19,7 @@ Six-in-one skin pack for the DeepSeek Harness web GUI: **Minimal / Brutalism / M
 
 | Plugin version | DSH version (tested) |
 | --- | --- |
-| v0.2.0 (six-in-one, native option + Skin Center yield) | dsh v0.2.2-rc.5 |
+| v0.2.1 (six-in-one, native option + Skin Center yield) | dsh v0.2.2-rc.5 |
 | v0.1.0 (single Minimal skin) | dsh v0.2.1-rc.5 |
 
 The settings row depends on the official `settings.general.item` slot and the shared React injection; if that slot changes upstream, skins themselves keep working — only the settings row disappears (with a console warning).

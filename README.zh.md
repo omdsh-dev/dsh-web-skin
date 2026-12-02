@@ -96,7 +96,7 @@ dsh plugin --profile web remove dsh-web-skin
 
 | 插件版本 | DSH 版本（实测） |
 | --- | --- |
-| v0.2.0（六合一，含原生选项与皮肤中心让位） | dsh v0.2.2-rc.5 |
+| v0.2.1（六合一，含原生选项与皮肤中心让位） | dsh v0.2.2-rc.5 |
 | v0.1.0（单皮肤极简灰） | dsh v0.2.1-rc.5 |
 
 换肤行依赖官方 `settings.general.item` 槽位与共享 React 注入；若上游槽位

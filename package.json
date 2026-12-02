@@ -1,6 +1,6 @@
 {
   "name": "dsh-web-skin",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Six-in-one skin pack for the DeepSeek Harness web GUI — 六合一皮肤包：极简灰/粗野主义/莫兰迪/像素/Solarized/Dracula，设置页一键切换（浅色/深色双档）。",
   "type": "module",
   "main": "lib/index.js",
